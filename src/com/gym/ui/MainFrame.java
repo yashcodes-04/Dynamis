@@ -7,6 +7,7 @@ import com.gym.dao.UserDAO;
 import com.gym.model.Role;
 import com.gym.model.User;
 import com.gym.session.UserSession;
+import com.gym.ui.dashboard.DietPlannerSection;
 import com.gym.ui.dashboard.MemberDashboard;
 import com.gym.ui.dashboard.OwnerDashboard;
 import com.gym.ui.dashboard.ReceptionistDashboard;
@@ -21,6 +22,7 @@ public class MainFrame extends JFrame {
     public static final String CARD_REGISTER = "REGISTER";
     public static final String CARD_CHOOSE_MEMBERSHIP = "CHOOSE_MEMBERSHIP";
     public static final String CARD_MEMBER = "MEMBER";
+    public static final String CARD_DIET_PLANNER = "DIET_PLANNER";
     public static final String CARD_RECEPTIONIST = "RECEPTIONIST";
     public static final String CARD_TRAINER = "TRAINER";
     public static final String CARD_OWNER = "OWNER";
@@ -32,6 +34,7 @@ public class MainFrame extends JFrame {
     private RegisterPanel registerPanel;
     private ChooseMembershipPanel chooseMembershipPanel;
     private MemberDashboard memberDashboard;
+    private DietPlannerSection dietPlannerSection;
     private ReceptionistDashboard receptionistDashboard;
     private TrainerDashboard trainerDashboard;
     private OwnerDashboard ownerDashboard;
@@ -51,6 +54,7 @@ public class MainFrame extends JFrame {
         registerPanel = new RegisterPanel(this);
         chooseMembershipPanel = new ChooseMembershipPanel(this);
         memberDashboard = new MemberDashboard(this);
+        dietPlannerSection = new DietPlannerSection(this);
         receptionistDashboard = new ReceptionistDashboard(this);
         trainerDashboard = new TrainerDashboard(this);
         ownerDashboard = new OwnerDashboard(this);
@@ -59,6 +63,7 @@ public class MainFrame extends JFrame {
         cardsPanel.add(registerPanel, CARD_REGISTER);
         cardsPanel.add(chooseMembershipPanel, CARD_CHOOSE_MEMBERSHIP);
         cardsPanel.add(memberDashboard, CARD_MEMBER);
+        cardsPanel.add(dietPlannerSection, CARD_DIET_PLANNER);
         cardsPanel.add(receptionistDashboard, CARD_RECEPTIONIST);
         cardsPanel.add(trainerDashboard, CARD_TRAINER);
         cardsPanel.add(ownerDashboard, CARD_OWNER);
@@ -146,6 +151,16 @@ public class MainFrame extends JFrame {
 
     public void openMemberDashboard(String planName, double price, int durationDays) {
         memberDashboard.updateMembership(planName, price, durationDays);
+        memberDashboard.refreshUserInfo();
+        showCard(CARD_MEMBER);
+    }
+
+    public void showDietPlanner() {
+        dietPlannerSection.refreshUserInfo();
+        showCard(CARD_DIET_PLANNER);
+    }
+
+    public void showMemberDashboard() {
         memberDashboard.refreshUserInfo();
         showCard(CARD_MEMBER);
     }

@@ -297,6 +297,10 @@ public class MemberDashboard extends BaseDashboard {
         bookClassBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
         bookClassBtn.addActionListener(e -> openBookClassDialog());
 
+        JButton dietPlannerBtn = Theme.createSecondaryButton("Personalized Diet Planner");
+        dietPlannerBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        dietPlannerBtn.addActionListener(e -> mainFrame.showDietPlanner());
+
         JButton renewBtn = Theme.createSecondaryButton("Renew / Upgrade Membership");
         renewBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
         renewBtn.addActionListener(e -> mainFrame.showChooseMembership(true));
@@ -304,6 +308,8 @@ public class MemberDashboard extends BaseDashboard {
         actionCard.add(actionTitle);
         actionCard.add(Box.createVerticalStrut(18));
         actionCard.add(bookClassBtn);
+        actionCard.add(Box.createVerticalStrut(12));
+        actionCard.add(dietPlannerBtn);
         actionCard.add(Box.createVerticalStrut(12));
         actionCard.add(renewBtn);
 
