@@ -311,7 +311,10 @@ public class PersonalizedDietDAO implements GenericDAO<PersonalizedDietPlan, Int
     }
 
     private void loadMealsIntoPlan(Connection conn, PersonalizedDietPlan plan) throws SQLException {
-        String sql = "SELECT * FROM diet_plan_meals WHERE plan_id = ? ORDER BY id ASC";
+        String sql = "SELECT m.*, fi.food_category, fi.dietary_classification, fi.cuisine "
+                   + "FROM diet_plan_meals m "
+                   + "LEFT JOIN food_items fi ON m.food_id = fi.id "
+                   + "WHERE m.plan_id = ? ORDER BY m.id ASC";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, plan.getId());
             try (ResultSet rs = ps.executeQuery()) {
@@ -331,6 +334,9 @@ public class PersonalizedDietDAO implements GenericDAO<PersonalizedDietPlan, Int
                             rs.getDouble("cost"),
                             rs.getInt("match_score")
                     );
+                    meal.setFoodCategory(rs.getString("food_category"));
+                    meal.setDietaryClassification(rs.getString("dietary_classification"));
+                    meal.setCuisine(rs.getString("cuisine"));
                     plan.putMeal(meal.getMealSlot(), meal);
                 }
             }

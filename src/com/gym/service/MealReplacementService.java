@@ -105,6 +105,9 @@ public class MealReplacementService {
                 selectedAlternative.getScaledCost(),
                 selectedAlternative.getMatchScore()
         );
+        updatedMeal.setFoodCategory(selectedAlternative.getFood().getFoodCategory());
+        updatedMeal.setDietaryClassification(selectedAlternative.getFood().getDietaryClassification());
+        updatedMeal.setCuisine(selectedAlternative.getFood().getCuisine());
 
         plan.putMeal(mealSlot, updatedMeal); // automatically recalculates daily totals
 

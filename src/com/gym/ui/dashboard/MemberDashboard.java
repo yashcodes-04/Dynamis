@@ -4,10 +4,13 @@
 package com.gym.ui.dashboard;
 
 import com.gym.dao.BookingDAO;
+import com.gym.dao.PersonalizedDietDAO;
 import com.gym.dao.ReceptionistDAO;
 import com.gym.dao.UserDAO;
 import com.gym.model.BookedSession;
+import com.gym.model.DietPlanMeal;
 import com.gym.model.FeePayment;
+import com.gym.model.PersonalizedDietPlan;
 import com.gym.model.Role;
 import com.gym.model.User;
 import com.gym.session.UserSession;
@@ -54,7 +57,22 @@ public class MemberDashboard extends BaseDashboard {
     private JLabel summaryTotalSpend;
     private JLabel summaryNextSession;
 
+    private JPanel activeSectionPanel;
+    private JPanel overviewCenterPanel;
+    private JPanel customDietSectionPanel;
+    private JButton tabOverviewBtn;
+    private JButton tabCustomDietBtn;
+    private boolean showingCustomDietTab = false;
+
+    private CardLayout customDietCardLayout;
+    private JPanel customDietCardContainer;
+    private JLabel customDietHeaderBadge;
+    private JLabel customDietMacrosSummary;
+    private DefaultTableModel customDietTableModel;
+    private JTable customDietTable;
+
     private final BookingDAO bookingDAO = new BookingDAO();
+    private final PersonalizedDietDAO personalizedDietDAO = new PersonalizedDietDAO();
     private List<BookedSession> currentBookings = new ArrayList<>();
 
     public MemberDashboard(MainFrame mainFrame) {
@@ -64,7 +82,7 @@ public class MemberDashboard extends BaseDashboard {
     }
 
     private void buildDashboard() {
-        contentPanel.setLayout(new BorderLayout(0, 20));
+        contentPanel.setLayout(new BorderLayout(0, 14));
 
         // Top Metrics (1 Row, 5 Columns)
         JPanel metricsPanel = new JPanel(new GridLayout(1, 5, 12, 0));
@@ -90,11 +108,29 @@ public class MemberDashboard extends BaseDashboard {
         nextClassSub = new JLabel("Book a class to start");
         metricsPanel.add(createMetricCard("NEXT CLASS", "No Bookings", "Book a class to start", Theme.ACCENT_PRIMARY, nextClassVal, nextClassSub));
 
-        contentPanel.add(metricsPanel, BorderLayout.NORTH);
+        // Navigation Tabs directly below the Top Metric Cards
+        JPanel navBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        navBar.setOpaque(false);
 
-        // Center Panel (2 Columns)
-        JPanel centerPanel = new JPanel(new GridLayout(1, 2, 20, 0));
-        centerPanel.setOpaque(false);
+        tabOverviewBtn = createDashboardTabButton("Workspace Overview");
+        tabCustomDietBtn = createDashboardTabButton("Custom Diet Plan");
+        tabOverviewBtn.addActionListener(e -> switchDashboardTab(false));
+        tabCustomDietBtn.addActionListener(e -> switchDashboardTab(true));
+
+        navBar.add(tabOverviewBtn);
+        navBar.add(tabCustomDietBtn);
+
+        JPanel topHeaderArea = new JPanel(new BorderLayout(0, 12));
+        topHeaderArea.setOpaque(false);
+        topHeaderArea.add(metricsPanel, BorderLayout.NORTH);
+        topHeaderArea.add(navBar, BorderLayout.SOUTH);
+
+        contentPanel.add(topHeaderArea, BorderLayout.NORTH);
+
+        // Center Panel (2 Columns) for Workspace Overview
+        overviewCenterPanel = new JPanel(new GridLayout(1, 2, 20, 0));
+        overviewCenterPanel.setOpaque(false);
+        JPanel centerPanel = overviewCenterPanel;
 
         // LEFT COLUMN: Weekly Workout Schedule + My Booked Sessions
         JPanel leftColumn = new JPanel();
@@ -364,7 +400,199 @@ public class MemberDashboard extends BaseDashboard {
         centerPanel.add(leftColumn);
         centerPanel.add(rightColumn);
 
-        contentPanel.add(centerPanel, BorderLayout.CENTER);
+        customDietSectionPanel = buildLatestCustomDietSection();
+
+        activeSectionPanel = new JPanel(new BorderLayout());
+        activeSectionPanel.setOpaque(false);
+        contentPanel.add(activeSectionPanel, BorderLayout.CENTER);
+
+        switchDashboardTab(false);
+    }
+
+    private JButton createDashboardTabButton(String title) {
+        JButton btn = new JButton(title) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(getBackground());
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+                super.paintComponent(g);
+                g2.dispose();
+            }
+        };
+        btn.setFont(Theme.FONT_BOLD);
+        btn.setForeground(Theme.TEXT_LIGHT);
+        btn.setBackground(Theme.ACCENT_SECONDARY);
+        btn.setFocusPainted(false);
+        btn.setContentAreaFilled(false);
+        btn.setBorder(new EmptyBorder(8, 18, 8, 18));
+        btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        return btn;
+    }
+
+    public void switchDashboardTab(boolean showCustomDiet) {
+        this.showingCustomDietTab = showCustomDiet;
+        tabOverviewBtn.setBackground(!showCustomDiet ? Theme.ACCENT_PRIMARY : Theme.ACCENT_SECONDARY);
+        tabCustomDietBtn.setBackground(showCustomDiet ? Theme.ACCENT_PRIMARY : Theme.ACCENT_SECONDARY);
+        tabOverviewBtn.repaint();
+        tabCustomDietBtn.repaint();
+
+        activeSectionPanel.removeAll();
+        activeSectionPanel.add(showCustomDiet ? customDietSectionPanel : overviewCenterPanel, BorderLayout.CENTER);
+        activeSectionPanel.revalidate();
+        activeSectionPanel.repaint();
+
+        if (showCustomDiet) {
+            loadLatestSavedDietPlan();
+        }
+    }
+
+    private JPanel buildLatestCustomDietSection() {
+        JPanel sectionCard = new JPanel(new BorderLayout(0, 10));
+        sectionCard.setBackground(Theme.CARD_BG);
+        sectionCard.setBorder(BorderFactory.createCompoundBorder(
+                new LineBorder(Theme.CARD_BORDER, 1, true),
+                new EmptyBorder(16, 18, 16, 18)
+        ));
+
+        JPanel header = new JPanel(new BorderLayout());
+        header.setOpaque(false);
+
+        JPanel headerLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        headerLeft.setOpaque(false);
+
+        JLabel title = new JLabel("My Saved Custom Diet Plan");
+        title.setFont(Theme.FONT_HEADER);
+        title.setForeground(Theme.TEXT_LIGHT);
+
+        customDietHeaderBadge = new JLabel("No Saved Plan");
+        customDietHeaderBadge.setFont(Theme.FONT_SMALL);
+        customDietHeaderBadge.setForeground(Theme.ROLE_TRAINER_COLOR);
+
+        headerLeft.add(title);
+        headerLeft.add(customDietHeaderBadge);
+
+        JButton manageDietBtn = Theme.createSecondaryButton("Open / Update Diet Planner");
+        manageDietBtn.setFont(Theme.FONT_SMALL);
+        manageDietBtn.setPreferredSize(new Dimension(195, 32));
+        manageDietBtn.addActionListener(e -> mainFrame.showDietPlanner());
+
+        header.add(headerLeft, BorderLayout.WEST);
+        header.add(manageDietBtn, BorderLayout.EAST);
+        sectionCard.add(header, BorderLayout.NORTH);
+
+        customDietCardLayout = new CardLayout();
+        customDietCardContainer = new JPanel(customDietCardLayout);
+        customDietCardContainer.setOpaque(false);
+
+        // Empty state
+        JPanel emptyPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 12));
+        emptyPanel.setOpaque(false);
+        JLabel emptyLbl = new JLabel("No saved custom diet plan yet. Click 'Open / Update Diet Planner' to complete your MCQ profile, generate meals, and save.");
+        emptyLbl.setFont(Theme.FONT_BODY);
+        emptyLbl.setForeground(Theme.TEXT_MUTED);
+        emptyPanel.add(emptyLbl);
+
+        // Saved Plan state
+        JPanel planViewPanel = new JPanel(new BorderLayout(0, 8));
+        planViewPanel.setOpaque(false);
+
+        customDietMacrosSummary = new JLabel("Total: -- kcal  |  Protein: --g  |  Carbs: --g  |  Fats: --g  |  Cost: Rs. --");
+        customDietMacrosSummary.setFont(Theme.FONT_BOLD);
+        customDietMacrosSummary.setForeground(Theme.SUCCESS_COLOR);
+        planViewPanel.add(customDietMacrosSummary, BorderLayout.NORTH);
+
+        String[] dietCols = {"Meal Slot", "Food Item", "Category", "Diet Type", "Serving", "Calories", "Protein", "Carbs", "Fats", "Cost"};
+        customDietTableModel = new DefaultTableModel(dietCols, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        customDietTable = new JTable(customDietTableModel);
+        styleTable(customDietTable);
+        customDietTable.setRowHeight(30);
+        customDietTable.getColumnModel().getColumn(0).setPreferredWidth(120);
+        customDietTable.getColumnModel().getColumn(1).setPreferredWidth(230);
+        customDietTable.getColumnModel().getColumn(2).setPreferredWidth(120);
+        customDietTable.getColumnModel().getColumn(3).setPreferredWidth(95);
+        customDietTable.getColumnModel().getColumn(4).setPreferredWidth(135);
+        customDietTable.getColumnModel().getColumn(5).setPreferredWidth(70);
+        customDietTable.getColumnModel().getColumn(6).setPreferredWidth(65);
+        customDietTable.getColumnModel().getColumn(7).setPreferredWidth(60);
+        customDietTable.getColumnModel().getColumn(8).setPreferredWidth(55);
+        customDietTable.getColumnModel().getColumn(9).setPreferredWidth(65);
+        customDietTable.setPreferredScrollableViewportSize(new Dimension(800, 152));
+
+        JScrollPane dietScroll = Theme.createModernScrollPane(customDietTable);
+        dietScroll.setBorder(new LineBorder(Theme.CARD_BORDER, 1, true));
+        dietScroll.setPreferredSize(new Dimension(800, 178));
+        planViewPanel.add(dietScroll, BorderLayout.CENTER);
+
+        customDietCardContainer.add(emptyPanel, "EMPTY");
+        customDietCardContainer.add(planViewPanel, "PLAN");
+        customDietCardLayout.show(customDietCardContainer, "EMPTY");
+
+        sectionCard.add(customDietCardContainer, BorderLayout.CENTER);
+        return sectionCard;
+    }
+
+    public void loadLatestSavedDietPlan() {
+        User user = UserSession.getCurrentUser();
+        if (user == null || user.getId() <= 0) {
+            customDietCardLayout.show(customDietCardContainer, "EMPTY");
+            customDietHeaderBadge.setText("No Saved Plan");
+            return;
+        }
+        final int userId = user.getId();
+        Thread loader = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    final List<PersonalizedDietPlan> plans = personalizedDietDAO.getPlansForUser(userId);
+                    SwingUtilities.invokeLater(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (plans == null || plans.isEmpty()) {
+                                customDietCardLayout.show(customDietCardContainer, "EMPTY");
+                                customDietHeaderBadge.setText("No Saved Plan");
+                                return;
+                            }
+                            PersonalizedDietPlan latest = plans.get(0);
+                            latest.recalculateTotals();
+                            customDietHeaderBadge.setText(latest.getPlanTitle() + "  •  Target: " + latest.getTargetCalories() + " kcal  (Saved #" + latest.getId() + ")");
+                            customDietMacrosSummary.setText(
+                                    "Total Calories: " + latest.getTotalCalories() + " kcal   |   "
+                                    + "Protein: " + String.format("%.1fg", latest.getTotalProtein()) + "   |   "
+                                    + "Carbs: " + String.format("%.1fg", latest.getTotalCarbs()) + "   |   "
+                                    + "Fats: " + String.format("%.1fg", latest.getTotalFats()) + "   |   "
+                                    + "Est. Cost: Rs. " + String.format("%.0f", latest.getTotalCost())
+                            );
+                            customDietTableModel.setRowCount(0);
+                            for (DietPlanMeal m : latest.getOrderedMeals()) {
+                                customDietTableModel.addRow(new Object[]{
+                                        m.getMealSlot(),
+                                        m.getFoodName(),
+                                        m.getFoodCategory() != null ? m.getFoodCategory() : "--",
+                                        m.getDietaryClassification() != null ? m.getDietaryClassification() : "--",
+                                        m.getServingSize(),
+                                        m.getCalories() + " kcal",
+                                        String.format("%.1fg", m.getProtein()),
+                                        String.format("%.1fg", m.getCarbohydrates()),
+                                        String.format("%.1fg", m.getFats()),
+                                        "Rs. " + String.format("%.0f", m.getCost())
+                                });
+                            }
+                            customDietCardLayout.show(customDietCardContainer, "PLAN");
+                        }
+                    });
+                } catch (Exception ex) {
+                    System.err.println("Note loading latest custom diet plan for dashboard: " + ex.getMessage());
+                }
+            }
+        }, "DashboardLatestDietThread");
+        loader.start();
     }
 
     private void openBookClassDialog() {
@@ -641,6 +869,7 @@ public class MemberDashboard extends BaseDashboard {
                 updateMembershipDisplay();
                 updateTrainerDisplay();
                 loadBookedSessions();
+                loadLatestSavedDietPlan();
             }
         };
         worker.execute();

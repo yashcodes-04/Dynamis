@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS member_diet_preferences (
     activity_level VARCHAR(40) NOT NULL,
     dietary_preference VARCHAR(30) NOT NULL,
     preferred_cuisine VARCHAR(60) NOT NULL,
+    preferred_category VARCHAR(60) DEFAULT 'All Categories',
     disliked_foods VARCHAR(255),
     allergies VARCHAR(255),
     meals_per_day INT NOT NULL DEFAULT 5,

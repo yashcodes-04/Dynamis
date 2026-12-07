@@ -165,6 +165,12 @@ public class MainFrame extends JFrame {
         showCard(CARD_MEMBER);
     }
 
+    public void refreshMemberDietSection() {
+        if (memberDashboard != null) {
+            memberDashboard.loadLatestSavedDietPlan();
+        }
+    }
+
     public LoginPanel getLoginPanel() {
         return loginPanel;
     }

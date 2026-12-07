@@ -46,7 +46,7 @@ public class DietPlannerSection extends BaseDashboard {
         topNav.add(leftWrap, BorderLayout.WEST);
         contentPanel.add(topNav, BorderLayout.NORTH);
 
-        dietPlannerPanel = new DietPlannerPanel(mainFrame, null);
+        dietPlannerPanel = new DietPlannerPanel(mainFrame, () -> mainFrame.refreshMemberDietSection());
         contentPanel.add(dietPlannerPanel, BorderLayout.CENTER);
     }
 

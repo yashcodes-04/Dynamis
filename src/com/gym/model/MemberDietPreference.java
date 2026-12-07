@@ -33,6 +33,7 @@ public class MemberDietPreference {
 
     // E. Additional Preferences
     private String preferredCuisine;  // Indian, North Indian, South Indian, Continental, Mediterranean, Asian, Any
+    private String preferredCategory; // All Categories, Chicken & Fish, Eggs, Paneer & Dairy, Dal & Legumes, Oats & Grains, Rice & Roti, Vegetables & Fruits
     private String dislikedFoods;
     private String allergies;
     private int mealsPerDay;
@@ -52,6 +53,7 @@ public class MemberDietPreference {
         this.activityLevel = "Moderately Active";
         this.dietaryPreference = "Vegetarian";
         this.preferredCuisine = "Any";
+        this.preferredCategory = "All Categories";
         this.macroPreference = "High-Protein";
         this.dailyBudget = 350.0;
     }
@@ -94,6 +96,9 @@ public class MemberDietPreference {
 
     public String getPreferredCuisine() { return preferredCuisine; }
     public void setPreferredCuisine(String preferredCuisine) { this.preferredCuisine = preferredCuisine; }
+
+    public String getPreferredCategory() { return preferredCategory; }
+    public void setPreferredCategory(String preferredCategory) { this.preferredCategory = preferredCategory; }
 
     public String getDislikedFoods() { return dislikedFoods; }
     public void setDislikedFoods(String dislikedFoods) { this.dislikedFoods = dislikedFoods; }

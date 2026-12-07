@@ -26,15 +26,16 @@ public class MemberPreferenceDAO implements GenericDAO<MemberDietPreference, Int
 
         String sql = "INSERT INTO member_diet_preferences "
                 + "(user_id, gym_id, member_email, age, sex, height_cm, weight_kg, body_type, "
-                + "fitness_goal, activity_level, dietary_preference, preferred_cuisine, "
+                + "fitness_goal, activity_level, dietary_preference, preferred_cuisine, preferred_category, "
                 + "disliked_foods, allergies, meals_per_day, daily_budget, macro_preference, "
                 + "bmr, maintenance_calories, target_calories) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 + "ON DUPLICATE KEY UPDATE "
                 + "gym_id = VALUES(gym_id), member_email = VALUES(member_email), "
                 + "age = VALUES(age), sex = VALUES(sex), height_cm = VALUES(height_cm), weight_kg = VALUES(weight_kg), "
                 + "body_type = VALUES(body_type), fitness_goal = VALUES(fitness_goal), activity_level = VALUES(activity_level), "
                 + "dietary_preference = VALUES(dietary_preference), preferred_cuisine = VALUES(preferred_cuisine), "
+                + "preferred_category = VALUES(preferred_category), "
                 + "disliked_foods = VALUES(disliked_foods), allergies = VALUES(allergies), meals_per_day = VALUES(meals_per_day), "
                 + "daily_budget = VALUES(daily_budget), macro_preference = VALUES(macro_preference), "
                 + "bmr = VALUES(bmr), maintenance_calories = VALUES(maintenance_calories), target_calories = VALUES(target_calories)";
@@ -53,14 +54,15 @@ public class MemberPreferenceDAO implements GenericDAO<MemberDietPreference, Int
             ps.setString(10, pref.getActivityLevel());
             ps.setString(11, pref.getDietaryPreference());
             ps.setString(12, pref.getPreferredCuisine());
-            ps.setString(13, pref.getDislikedFoods() != null ? pref.getDislikedFoods().trim() : "");
-            ps.setString(14, pref.getAllergies() != null ? pref.getAllergies().trim() : "");
-            ps.setInt(15, pref.getMealsPerDay());
-            ps.setDouble(16, pref.getDailyBudget());
-            ps.setString(17, pref.getMacroPreference());
-            ps.setDouble(18, pref.getBmr());
-            ps.setInt(19, pref.getMaintenanceCalories());
-            ps.setInt(20, pref.getTargetCalories());
+            ps.setString(13, pref.getPreferredCategory() != null ? pref.getPreferredCategory() : "All Categories");
+            ps.setString(14, pref.getDislikedFoods() != null ? pref.getDislikedFoods().trim() : "");
+            ps.setString(15, pref.getAllergies() != null ? pref.getAllergies().trim() : "");
+            ps.setInt(16, pref.getMealsPerDay());
+            ps.setDouble(17, pref.getDailyBudget());
+            ps.setString(18, pref.getMacroPreference());
+            ps.setDouble(19, pref.getBmr());
+            ps.setInt(20, pref.getMaintenanceCalories());
+            ps.setInt(21, pref.getTargetCalories());
 
             return ps.executeUpdate() > 0;
         } catch (SQLException ex) {
@@ -134,6 +136,12 @@ public class MemberPreferenceDAO implements GenericDAO<MemberDietPreference, Int
         p.setActivityLevel(rs.getString("activity_level"));
         p.setDietaryPreference(rs.getString("dietary_preference"));
         p.setPreferredCuisine(rs.getString("preferred_cuisine"));
+        try {
+            String cat = rs.getString("preferred_category");
+            p.setPreferredCategory(cat != null && !cat.trim().isEmpty() ? cat : "All Categories");
+        } catch (SQLException ignored) {
+            p.setPreferredCategory("All Categories");
+        }
         p.setDislikedFoods(rs.getString("disliked_foods"));
         p.setAllergies(rs.getString("allergies"));
         p.setMealsPerDay(rs.getInt("meals_per_day"));

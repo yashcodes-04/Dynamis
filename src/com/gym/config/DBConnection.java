@@ -289,6 +289,7 @@ public class DBConnection {
                     + "activity_level VARCHAR(40) NOT NULL,"
                     + "dietary_preference VARCHAR(30) NOT NULL,"
                     + "preferred_cuisine VARCHAR(60) NOT NULL,"
+                    + "preferred_category VARCHAR(60) DEFAULT 'All Categories',"
                     + "disliked_foods VARCHAR(255),"
                     + "allergies VARCHAR(255),"
                     + "meals_per_day INT NOT NULL DEFAULT 5,"
@@ -374,30 +375,45 @@ public class DBConnection {
             stmt.execute(createDietPlanMealsSQL);
             stmt.execute(createMealReplacementsSQL);
 
-            // Seed default food items if food_items table is empty
-            try (ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM food_items")) {
-                if (rs.next() && rs.getInt(1) == 0) {
-                    String foodSeedSql = "INSERT INTO food_items (food_name, food_category, dietary_classification, cuisine, "
-                            + "meal_slot, serving_size, calories, protein, carbohydrates, fats, price_per_serving, allergen_tags) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-                    try (java.sql.PreparedStatement fps = conn.prepareStatement(foodSeedSql)) {
-                        for (com.gym.model.FoodItem fi : com.gym.model.FoodItem.getDefaultFoodSeed()) {
-                            fps.setString(1, fi.getFoodName());
-                            fps.setString(2, fi.getFoodCategory());
-                            fps.setString(3, fi.getDietaryClassification());
-                            fps.setString(4, fi.getCuisine());
-                            fps.setString(5, fi.getMealSlot());
-                            fps.setString(6, fi.getServingSize());
-                            fps.setInt(7, fi.getCalories());
-                            fps.setDouble(8, fi.getProtein());
-                            fps.setDouble(9, fi.getCarbohydrates());
-                            fps.setDouble(10, fi.getFats());
-                            fps.setDouble(11, fi.getPricePerServing());
-                            fps.setString(12, fi.getAllergenTags());
-                            fps.addBatch();
-                        }
-                        fps.executeBatch();
+            // Migrate preferred_category column on member_diet_preferences if missing
+            try {
+                java.sql.DatabaseMetaData meta = conn.getMetaData();
+                try (ResultSet rs = meta.getColumns(null, null, "member_diet_preferences", "preferred_category")) {
+                    if (!rs.next()) {
+                        stmt.execute("ALTER TABLE member_diet_preferences ADD COLUMN preferred_category VARCHAR(60) DEFAULT 'All Categories' AFTER preferred_cuisine");
                     }
+                }
+            } catch (Exception ex) {
+                System.err.println("Note on member_diet_preferences migration: " + ex.getMessage());
+            }
+
+            // Seed/sync default food items using ON DUPLICATE KEY UPDATE so categories stay aligned
+            try {
+                String foodSeedSql = "INSERT INTO food_items (food_name, food_category, dietary_classification, cuisine, "
+                        + "meal_slot, serving_size, calories, protein, carbohydrates, fats, price_per_serving, allergen_tags) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                        + "ON DUPLICATE KEY UPDATE food_category = VALUES(food_category), "
+                        + "dietary_classification = VALUES(dietary_classification), cuisine = VALUES(cuisine), "
+                        + "meal_slot = VALUES(meal_slot), serving_size = VALUES(serving_size), "
+                        + "calories = VALUES(calories), protein = VALUES(protein), carbohydrates = VALUES(carbohydrates), "
+                        + "fats = VALUES(fats), price_per_serving = VALUES(price_per_serving), allergen_tags = VALUES(allergen_tags)";
+                try (java.sql.PreparedStatement fps = conn.prepareStatement(foodSeedSql)) {
+                    for (com.gym.model.FoodItem fi : com.gym.model.FoodItem.getDefaultFoodSeed()) {
+                        fps.setString(1, fi.getFoodName());
+                        fps.setString(2, fi.getFoodCategory());
+                        fps.setString(3, fi.getDietaryClassification());
+                        fps.setString(4, fi.getCuisine());
+                        fps.setString(5, fi.getMealSlot());
+                        fps.setString(6, fi.getServingSize());
+                        fps.setInt(7, fi.getCalories());
+                        fps.setDouble(8, fi.getProtein());
+                        fps.setDouble(9, fi.getCarbohydrates());
+                        fps.setDouble(10, fi.getFats());
+                        fps.setDouble(11, fi.getPricePerServing());
+                        fps.setString(12, fi.getAllergenTags());
+                        fps.addBatch();
+                    }
+                    fps.executeBatch();
                 }
             } catch (Exception ex) {
                 System.err.println("Note on food_items seeding: " + ex.getMessage());

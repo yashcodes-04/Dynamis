@@ -9,6 +9,7 @@ import com.gym.model.FoodItem;
 import com.gym.model.MemberDietPreference;
 import com.gym.model.PersonalizedDietPlan;
 import com.gym.model.ScoredFoodItem;
+import com.gym.service.DietRecommendationService;
 import com.gym.service.MealReplacementService;
 
 import javax.swing.*;
@@ -28,7 +29,9 @@ public class MealReplacementDialog extends JDialog {
     private final MemberDietPreference preference;
     private final List<FoodItem> allFoods;
     private final MealReplacementService replacementService;
+    private final DietRecommendationService recommendationService = new DietRecommendationService();
 
+    private JComboBox<String> categoryFilterCombo;
     private JComboBox<String> sortCombo;
     private DefaultTableModel tableModel;
     private JTable altTable;
@@ -93,6 +96,19 @@ public class MealReplacementDialog extends JDialog {
         JPanel headerRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         headerRight.setOpaque(false);
 
+        categoryFilterCombo = new JComboBox<>(new String[]{
+                "All Categories",
+                "Chicken & Fish",
+                "Eggs",
+                "Paneer & Dairy",
+                "Dal & Legumes",
+                "Oats & Whole Grains",
+                "Vegetables & Fruits"
+        });
+        Theme.styleComboBox(categoryFilterCombo);
+        categoryFilterCombo.setPreferredSize(new Dimension(170, 34));
+        categoryFilterCombo.addActionListener(e -> loadAlternatives());
+
         sortCombo = new JComboBox<>(new String[]{
                 "Sort: Preference Match",
                 "Sort: Lowest Calories",
@@ -100,12 +116,13 @@ public class MealReplacementDialog extends JDialog {
                 "Sort: Lowest Price"
         });
         Theme.styleComboBox(sortCombo);
-        sortCombo.setPreferredSize(new Dimension(190, 34));
+        sortCombo.setPreferredSize(new Dimension(180, 34));
         sortCombo.addActionListener(e -> loadAlternatives());
 
         JButton closeBtn = createCloseButton();
         closeBtn.addActionListener(e -> dispose());
 
+        headerRight.add(categoryFilterCombo);
         headerRight.add(sortCombo);
         headerRight.add(closeBtn);
 
@@ -118,7 +135,7 @@ public class MealReplacementDialog extends JDialog {
         center.setBackground(Theme.BG_DARK);
         center.setBorder(new EmptyBorder(16, 22, 16, 22));
 
-        String[] cols = {"Alternative Food", "Cuisine", "Serving", "Calories", "Protein", "Carbs", "Fats", "Cost", "Match", "Comparison vs Current"};
+        String[] cols = {"Alternative Food", "Category", "Diet Type", "Cuisine", "Serving", "Calories", "Protein", "Cost", "Match", "Comparison vs Current"};
         tableModel = new DefaultTableModel(cols, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -128,16 +145,16 @@ public class MealReplacementDialog extends JDialog {
 
         altTable = new JTable(tableModel);
         styleTable(altTable);
-        altTable.getColumnModel().getColumn(0).setPreferredWidth(210);
-        altTable.getColumnModel().getColumn(1).setPreferredWidth(85);
-        altTable.getColumnModel().getColumn(2).setPreferredWidth(115);
-        altTable.getColumnModel().getColumn(3).setPreferredWidth(65);
-        altTable.getColumnModel().getColumn(4).setPreferredWidth(55);
-        altTable.getColumnModel().getColumn(5).setPreferredWidth(55);
-        altTable.getColumnModel().getColumn(6).setPreferredWidth(50);
+        altTable.getColumnModel().getColumn(0).setPreferredWidth(200);
+        altTable.getColumnModel().getColumn(1).setPreferredWidth(100);
+        altTable.getColumnModel().getColumn(2).setPreferredWidth(90);
+        altTable.getColumnModel().getColumn(3).setPreferredWidth(75);
+        altTable.getColumnModel().getColumn(4).setPreferredWidth(115);
+        altTable.getColumnModel().getColumn(5).setPreferredWidth(65);
+        altTable.getColumnModel().getColumn(6).setPreferredWidth(55);
         altTable.getColumnModel().getColumn(7).setPreferredWidth(55);
-        altTable.getColumnModel().getColumn(8).setPreferredWidth(55);
-        altTable.getColumnModel().getColumn(9).setPreferredWidth(175);
+        altTable.getColumnModel().getColumn(8).setPreferredWidth(50);
+        altTable.getColumnModel().getColumn(9).setPreferredWidth(165);
 
         altTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
@@ -236,8 +253,17 @@ public class MealReplacementDialog extends JDialog {
         }
 
         try {
-            currentAlternatives = replacementService.findReplacementOptions(
+            List<ScoredFoodItem> allRanked = replacementService.findReplacementOptions(
                     currentPlan, mealSlot, preference, allFoods, comparator);
+            String catFilter = categoryFilterCombo != null ? (String) categoryFilterCombo.getSelectedItem() : "All Categories";
+
+            currentAlternatives = new ArrayList<>();
+            for (ScoredFoodItem s : allRanked) {
+                if ("All Categories".equalsIgnoreCase(catFilter) || recommendationService.matchesCategoryFocus(s.getFood(), catFilter)) {
+                    currentAlternatives.add(s);
+                }
+            }
+
             tableModel.setRowCount(0);
             DietPlanMeal currentMeal = currentPlan.getMeal(mealSlot);
 
@@ -245,12 +271,12 @@ public class MealReplacementDialog extends JDialog {
                 String delta = replacementService.buildNutritionalComparison(currentMeal, s);
                 tableModel.addRow(new Object[]{
                         s.getFood().getFoodName(),
+                        s.getFood().getFoodCategory(),
+                        s.getFood().getDietaryClassification(),
                         s.getFood().getCuisine(),
                         s.getFormattedServing(),
                         s.getScaledCalories() + " kcal",
                         String.format("%.1fg", s.getScaledProtein()),
-                        String.format("%.1fg", s.getScaledCarbs()),
-                        String.format("%.1fg", s.getScaledFats()),
                         "Rs. " + String.format("%.0f", s.getScaledCost()),
                         s.getMatchScore() + "%",
                         delta

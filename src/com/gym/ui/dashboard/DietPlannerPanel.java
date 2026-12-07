@@ -20,6 +20,7 @@ import com.gym.model.User;
 import com.gym.service.CalorieCalculatorService;
 import com.gym.service.DietGenerationCoordinator;
 import com.gym.service.DietPlanGeneratorService;
+import com.gym.service.DietRecommendationService;
 import com.gym.service.MealReplacementService;
 import com.gym.session.UserSession;
 import com.gym.ui.MainFrame;
@@ -97,6 +98,7 @@ public class DietPlannerPanel extends JPanel {
     private ButtonGroup dietGroup;
 
     private JComboBox<String> cuisineCombo;
+    private JComboBox<String> categoryCombo;
     private JTextField dislikesField;
     private JTextField customAllergyField;
     private final List<JCheckBox> allergenCheckBoxes = new ArrayList<>();
@@ -116,6 +118,7 @@ public class DietPlannerPanel extends JPanel {
     // Generated Plan View components
     private JLabel generatedTitleLabel;
     private JLabel generatedSubLabel;
+    private JComboBox<String> planCategoryFilterCombo;
     private JLabel sumCaloriesVal;
     private JLabel sumProteinVal;
     private JLabel sumCarbsVal;
@@ -349,14 +352,17 @@ public class DietPlannerPanel extends JPanel {
 
         addGbcRow(rightCard, createSectionHeader("E. Cuisine, Allergies, Budget & Meals"), rr++, 0, 6);
 
-        JPanel cuisineBudgetRow = new JPanel(new GridLayout(1, 2, 10, 0));
+        JPanel cuisineBudgetRow = new JPanel(new GridLayout(1, 3, 8, 0));
         cuisineBudgetRow.setOpaque(false);
         cuisineCombo = new JComboBox<>(new String[]{"Any", "Indian", "North Indian", "South Indian", "Continental", "Mediterranean", "Asian"});
         Theme.styleComboBox(cuisineCombo);
+        categoryCombo = new JComboBox<>(new String[]{"All Categories", "Chicken & Fish", "Eggs", "Paneer & Dairy", "Dal & Legumes", "Oats & Whole Grains", "Vegetables & Fruits"});
+        Theme.styleComboBox(categoryCombo);
         budgetField = Theme.createStyledTextField();
         budgetField.setText("350");
-        cuisineBudgetRow.add(wrapLabeled("Preferred Cuisine", cuisineCombo));
-        cuisineBudgetRow.add(wrapLabeled("Daily Food Budget (Rs.)*", budgetField));
+        cuisineBudgetRow.add(wrapLabeled("Cuisine", cuisineCombo));
+        cuisineBudgetRow.add(wrapLabeled("Food Category", categoryCombo));
+        cuisineBudgetRow.add(wrapLabeled("Daily Budget (Rs.)*", budgetField));
         addGbcRow(rightCard, cuisineBudgetRow, rr++, 0, 8);
 
         // Macro Style & Meal Count MCQ in two clean columns
@@ -522,7 +528,19 @@ public class DietPlannerPanel extends JPanel {
         bannerText.setOpaque(false);
         bannerText.add(generatedTitleLabel);
         bannerText.add(generatedSubLabel);
+
+        JPanel bannerRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
+        bannerRight.setOpaque(false);
+        JLabel catFilterLbl = Theme.createFieldLabel("Filter by Category:");
+        planCategoryFilterCombo = new JComboBox<>(new String[]{"All Meals", "Chicken & Fish", "Eggs", "Paneer & Dairy", "Dal & Legumes", "Oats & Whole Grains", "Vegetables & Fruits"});
+        Theme.styleComboBox(planCategoryFilterCombo);
+        planCategoryFilterCombo.setPreferredSize(new Dimension(180, 34));
+        planCategoryFilterCombo.addActionListener(e -> renderGeneratedPlan());
+        bannerRight.add(catFilterLbl);
+        bannerRight.add(planCategoryFilterCombo);
+
         bannerCard.add(bannerText, BorderLayout.CENTER);
+        bannerCard.add(bannerRight, BorderLayout.EAST);
 
         // 5 Macro Summary Cards
         JPanel summaryStrip = new JPanel(new GridLayout(1, 5, 10, 0));
@@ -837,7 +855,7 @@ public class DietPlannerPanel extends JPanel {
                         if (user.getId() > 0) {
                             preferenceDAO.saveOrUpdatePreference(pref);
                         }
-                        final PersonalizedDietPlan generated = generatorService.generatePlan(user, pref, foods);
+                        final PersonalizedDietPlan generated = generatorService.generatePlan(user, pref, foods, activePlan);
 
                         SwingUtilities.invokeLater(new Runnable() {
                             @Override
@@ -845,6 +863,9 @@ public class DietPlannerPanel extends JPanel {
                                 generatePlanBtn.setEnabled(true);
                                 generatePlanBtn.setText("Save Preferences & Generate Diet Plan");
                                 activePlan = generated;
+                                if (planCategoryFilterCombo != null) {
+                                    planCategoryFilterCombo.setSelectedIndex(0);
+                                }
                                 renderGeneratedPlan();
                                 switchSubView(VIEW_GENERATED);
                                 ThemedDialog.showSuccess(
@@ -958,7 +979,12 @@ public class DietPlannerPanel extends JPanel {
                 public void run() {
                     try {
                         dietDAO.persistMealReplacement(activePlan, updatedMeal, audit);
-                        SwingUtilities.invokeLater(() -> loadSavedPlansAsync());
+                        SwingUtilities.invokeLater(() -> {
+                            loadSavedPlansAsync();
+                            if (onSummaryChanged != null) {
+                                onSummaryChanged.run();
+                            }
+                        });
                     } catch (GymException ex) {
                         System.err.println("Note persisting meal replacement: " + ex.getMessage());
                     }
@@ -997,9 +1023,28 @@ public class DietPlannerPanel extends JPanel {
             sumFatsVal.setText(String.format("%.1f g", activePlan.getTotalFats()));
             sumCostVal.setText("Rs. " + String.format("%.0f", activePlan.getTotalCost()));
 
+            String catFilter = planCategoryFilterCombo != null ? (String) planCategoryFilterCombo.getSelectedItem() : "All Meals";
+            DietRecommendationService recHelper = new DietRecommendationService();
+            int shownCount = 0;
             for (DietPlanMeal meal : activePlan.getOrderedMeals()) {
+                if (!"All Meals".equalsIgnoreCase(catFilter)) {
+                    FoodItem probe = new FoodItem();
+                    probe.setFoodName(meal.getFoodName());
+                    probe.setFoodCategory(meal.getFoodCategory());
+                    if (!recHelper.matchesCategoryFocus(probe, catFilter)) {
+                        continue;
+                    }
+                }
                 mealsListContainer.add(createMealRowCard(meal));
                 mealsListContainer.add(Box.createVerticalStrut(8));
+                shownCount++;
+            }
+            if (shownCount == 0) {
+                JLabel noCatLbl = new JLabel("No meals in the current plan match category '" + catFilter + "'. Select 'All Meals' or use Replace to pick this category.");
+                noCatLbl.setFont(Theme.FONT_BODY);
+                noCatLbl.setForeground(Theme.TEXT_MUTED);
+                noCatLbl.setBorder(new EmptyBorder(30, 16, 30, 16));
+                mealsListContainer.add(noCatLbl);
             }
         }
         mealsListContainer.revalidate();
@@ -1019,7 +1064,17 @@ public class DietPlannerPanel extends JPanel {
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
         left.setOpaque(false);
 
-        JLabel slotLabel = new JLabel(meal.getMealSlot().toUpperCase() + "  •  " + meal.getMatchScore() + "% Preference Match");
+        String catBadge = (meal.getFoodCategory() != null && !meal.getFoodCategory().isEmpty())
+                ? "  |  Category: " + meal.getFoodCategory()
+                : "";
+        String dietBadge = (meal.getDietaryClassification() != null && !meal.getDietaryClassification().isEmpty())
+                ? "  |  " + meal.getDietaryClassification()
+                : "";
+        String cuisineBadge = (meal.getCuisine() != null && !meal.getCuisine().isEmpty())
+                ? " (" + meal.getCuisine() + ")"
+                : "";
+
+        JLabel slotLabel = new JLabel(meal.getMealSlot().toUpperCase() + catBadge + dietBadge + cuisineBadge + "  •  " + meal.getMatchScore() + "% Match");
         slotLabel.setFont(new Font("Segoe UI", Font.BOLD, 11));
         slotLabel.setForeground(Theme.ROLE_TRAINER_COLOR);
 
@@ -1205,6 +1260,7 @@ public class DietPlannerPanel extends JPanel {
         p.setActivityLevel(getSelectedRadioText(activityRadios, CalorieCalculatorService.ACT_MODERATE));
         p.setDietaryPreference(getSelectedRadioText(dietRadios, "Vegetarian"));
         p.setPreferredCuisine((String) cuisineCombo.getSelectedItem());
+        p.setPreferredCategory(categoryCombo != null ? (String) categoryCombo.getSelectedItem() : "All Categories");
         p.setMacroPreference(macroBalancedRadio.isSelected() ? "Balanced" : "High-Protein");
         p.setMealsPerDay(meals3Radio.isSelected() ? 3 : (meals4Radio.isSelected() ? 4 : 5));
         p.setDislikedFoods(dislikesField.getText().trim());
@@ -1253,6 +1309,9 @@ public class DietPlannerPanel extends JPanel {
             selectRadioByText(activityRadios, p.getActivityLevel());
             selectRadioByText(dietRadios, p.getDietaryPreference());
             cuisineCombo.setSelectedItem(p.getPreferredCuisine());
+            if (categoryCombo != null && p.getPreferredCategory() != null) {
+                categoryCombo.setSelectedItem(p.getPreferredCategory());
+            }
 
             if ("Balanced".equalsIgnoreCase(p.getMacroPreference())) macroBalancedRadio.setSelected(true);
             else macroHighProteinRadio.setSelected(true);
