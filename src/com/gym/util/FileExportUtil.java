@@ -190,6 +190,55 @@ public class FileExportUtil {
         }
     }
 
+    /**
+     * Parses a text/CSV receipt summary using java.io.StreamTokenizer
+     * and counts word and numeric tokens along with their numeric sum.
+     */
+    public static String parseReceiptSummaryWithTokenizer(File textFile) throws GymException {
+        if (textFile == null || !textFile.exists()) {
+            throw new ValidationException("Selected file does not exist.");
+        }
+
+        int wordCount = 0;
+        int numberCount = 0;
+        double numericSum = 0.0;
+
+        try (FileReader fr = new FileReader(textFile)) {
+            StreamTokenizer tokenizer = new StreamTokenizer(fr);
+            tokenizer.ordinaryChar('/');
+            tokenizer.ordinaryChar('-');
+
+            int tokenType;
+            while ((tokenType = tokenizer.nextToken()) != StreamTokenizer.TT_EOF) {
+                if (tokenType == StreamTokenizer.TT_WORD) {
+                    wordCount++;
+                } else if (tokenType == StreamTokenizer.TT_NUMBER) {
+                    numberCount++;
+                    numericSum += tokenizer.nval;
+                }
+            }
+        } catch (IOException e) {
+            throw new GymException("StreamTokenizer error: " + e.getMessage(), e);
+        }
+
+        return String.format("Words: %d | Numbers: %d | Numeric Token Sum: %.2f", wordCount, numberCount, numericSum);
+    }
+
+    /**
+     * Builds a thread-safe audit transcript using StringBuffer.
+     */
+    public static String buildThreadSafeAuditTranscript(List<String> events) {
+        StringBuffer sb = new StringBuffer();
+        if (events == null || events.isEmpty()) {
+            sb.append("No desk events recorded yet.");
+            return sb.toString();
+        }
+        for (int i = 0; i < events.size(); i++) {
+            sb.append(i + 1).append(". ").append(events.get(i)).append("\n");
+        }
+        return sb.toString();
+    }
+
     private static String escapeCSV(String value) {
         if (value == null) return "";
         if (value.contains(",") || value.contains("\"") || value.contains("\n")) {

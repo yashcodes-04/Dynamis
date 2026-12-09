@@ -45,6 +45,22 @@ public class LiveDeskTracker implements Runnable {
         }
     }
 
+    public synchronized String getThreadName() {
+        return workerThread != null ? workerThread.getName() : "Desk-LiveMonitor-Thread";
+    }
+
+    public synchronized Thread.State getThreadState() {
+        return workerThread != null ? workerThread.getState() : Thread.State.NEW;
+    }
+
+    public synchronized int getThreadPriority() {
+        return workerThread != null ? workerThread.getPriority() : Thread.NORM_PRIORITY;
+    }
+
+    public synchronized boolean isDaemonThread() {
+        return workerThread != null && workerThread.isDaemon();
+    }
+
     @Override
     public void run() {
         // Thread Lifecycle: RUNNABLE state (Lecture 11)
