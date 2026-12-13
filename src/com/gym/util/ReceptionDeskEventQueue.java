@@ -44,6 +44,11 @@ public class ReceptionDeskEventQueue {
 
     // LinkedHashMap: maintains access/audit history preserving insertion order (Lecture 6-7)
     private final LinkedHashMap<String, String> deskAuditLog = new LinkedHashMap<>();
+    private final Object auditLock = new Object();
+
+    // Single-slot monitor for notify() demonstration
+    private final Object singleSignalLock = new Object();
+    private boolean signalReady = false;
 
     // AtomicInteger: thread-safe counter for event sequence numbering (Lecture 13-14 - Atomicity)
     private final AtomicInteger eventCounter = new AtomicInteger(1000);
@@ -84,8 +89,10 @@ public class ReceptionDeskEventQueue {
         String formattedEvent = String.format("[#%d] %s", seqId, eventText);
         eventBuffer.addLast(formattedEvent);
 
-        // Audit log in LinkedHashMap (Lecture 6-7)
-        deskAuditLog.put(String.valueOf(seqId), eventText);
+        // Audit log in LinkedHashMap guarded by synchronized block
+        synchronized (auditLock) {
+            deskAuditLog.put(String.valueOf(seqId), eventText);
+        }
 
         // Notify consumer threads waiting on this monitor (Lecture 15)
         notifyAll();
@@ -204,5 +211,53 @@ public class ReceptionDeskEventQueue {
             reversed.add(listIt.previous());
         }
         return reversed;
+    }
+
+    /**
+     * Returns deskAuditLog (LinkedHashMap) entries in insertion order or reversed via ListIterator.
+     */
+    public List<String> getDeskAuditEntries(boolean reverseOrder) {
+        List<String> entries = new ArrayList<>();
+        synchronized (auditLock) {
+            for (Map.Entry<String, String> entry : deskAuditLog.entrySet()) {
+                entries.add("[#" + entry.getKey() + "] " + entry.getValue());
+            }
+        }
+        return reverseOrder ? reverseListWithListIterator(entries) : entries;
+    }
+
+    /**
+     * Returns live Thread.State, priority, and daemon status of the consumer thread.
+     */
+    public String getConsumerThreadDiagnostics() {
+        if (consumerThread == null) {
+            return "DeskEvent-Consumer-Thread | NEW | Priority: 5 | Daemon: true";
+        }
+        return String.format("%s | State: %s | Priority: %d | Daemon: %s",
+                consumerThread.getName(),
+                consumerThread.getState(),
+                consumerThread.getPriority(),
+                consumerThread.isDaemon());
+    }
+
+    /**
+     * Demonstrates single-thread wakeup via notify() on an explicit monitor object.
+     */
+    public void signalSingleWaiter() {
+        synchronized (singleSignalLock) {
+            signalReady = true;
+            singleSignalLock.notify();
+        }
+    }
+
+    public boolean awaitSignalWithNotify(long timeoutMs) throws InterruptedException {
+        synchronized (singleSignalLock) {
+            if (!signalReady) {
+                singleSignalLock.wait(timeoutMs);
+            }
+            boolean wasReady = signalReady;
+            signalReady = false;
+            return wasReady;
+        }
     }
 }

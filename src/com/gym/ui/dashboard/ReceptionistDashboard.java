@@ -11,6 +11,7 @@ package com.gym.ui.dashboard;
 import com.gym.dao.ReceptionistDAO;
 import com.gym.exception.GymException;
 import com.gym.exception.MemberNotFoundException;
+import com.gym.exception.ValidationException;
 import com.gym.model.AttendanceRecord;
 import com.gym.model.FeePayment;
 import com.gym.model.Role;
@@ -28,10 +29,15 @@ import javax.swing.border.LineBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
 
 public class ReceptionistDashboard extends BaseDashboard {
@@ -174,8 +180,14 @@ public class ReceptionistDashboard extends BaseDashboard {
         liveEventTicker.setFont(Theme.FONT_BODY);
         liveEventTicker.setForeground(Theme.TEXT_MUTED);
 
+        JButton auditBtn = Theme.createSecondaryButton("Audit Log");
+        auditBtn.setFont(Theme.FONT_SMALL);
+        auditBtn.setBorder(new EmptyBorder(4, 10, 4, 10));
+        auditBtn.addActionListener(e -> showDeskAuditDialog());
+
         tickerPanel.add(tickerPrefix, BorderLayout.WEST);
         tickerPanel.add(liveEventTicker, BorderLayout.CENTER);
+        tickerPanel.add(auditBtn, BorderLayout.EAST);
         contentPanel.add(tickerPanel, BorderLayout.SOUTH);
 
         // Default screen
@@ -507,23 +519,46 @@ public class ReceptionistDashboard extends BaseDashboard {
         submitFeeBtn.setText("Saving Renewal...");
 
         int durationMonths = planMonths[planIdx];
-        String planName = plans[planIdx];
+        String planName = plans[planIdx].intern();
+        String pooledMode = (mode != null ? mode : "Cash").intern();
 
         SwingWorker<Boolean, Void> worker = new SwingWorker<>() {
             private String err = null;
+            private String stampInfo = "";
 
             @Override
             protected Boolean doInBackground() {
                 try {
-                    return receptionistDAO.recordFeePayment(
+                    boolean saved = receptionistDAO.recordFeePayment(
                             currentVerifiedMember.getGymId(),
                             currentVerifiedMember.getEmail(),
                             currentVerifiedMember.getFullName(),
                             planName,
                             amount,
-                            mode,
+                            pooledMode,
                             durationMonths
                     );
+                    if (saved) {
+                        // Generate & verify binary receipt stamp using Thread.join() + Byte Streams + notify()
+                        File receiptDir = new File("receipts");
+                        if (!receiptDir.exists()) receiptDir.mkdirs();
+                        File stampFile = new File(receiptDir, currentVerifiedMember.getGymId() + "_stamp.bin");
+                        String payload = "RECEIPT|" + currentVerifiedMember.getGymId() + "|" + planName + "|Rs." + amount + "|" + LocalDate.now();
+                        Thread stampThread = new Thread(() -> {
+                            try {
+                                FileExportUtil.saveBinaryReceiptStamp(stampFile, payload.getBytes(StandardCharsets.UTF_8));
+                                ReceptionDeskEventQueue.getInstance().signalSingleWaiter();
+                            } catch (GymException ignored) {}
+                        }, "ReceiptStamp-Writer");
+                        stampThread.start();
+                        stampThread.join();
+                        ReceptionDeskEventQueue.getInstance().awaitSignalWithNotify(100);
+                        if (stampFile.exists()) {
+                            byte[] bytes = FileExportUtil.readBinaryReceiptStamp(stampFile);
+                            stampInfo = " [Binary Stamp Verified: " + bytes.length + "B]";
+                        }
+                    }
+                    return saved;
                 } catch (Exception ex) {
                     err = ex.getMessage();
                     return false;
@@ -532,13 +567,14 @@ public class ReceptionistDashboard extends BaseDashboard {
 
             @Override
             protected void done() {
-                submitFeeBtn.setEnabled(true);
-                submitFeeBtn.setText("Submit Payment & Extend Membership");
-
                 try {
                     boolean success = get();
                     if (success) {
-                        setFeeStatus("Success! Fee recorded for " + currentVerifiedMember.getFullName() + " (" + currentVerifiedMember.getGymId() + ")", false);
+                        StringBuffer statusBuf = new StringBuffer("Success! Fee recorded for ");
+                        statusBuf.append(currentVerifiedMember.getFullName())
+                                 .append(" (").append(currentVerifiedMember.getGymId()).append(")")
+                                 .append(stampInfo);
+                        setFeeStatus(statusBuf.toString(), false);
                         // Producer thread event generation (Syllabus Lectures 15-16)
                         ReceptionDeskEventQueue.getInstance().produceDeskEvent("Fee Payment: Rs. " + amount + " received for " + currentVerifiedMember.getFullName() + " (" + currentVerifiedMember.getGymId() + ") - " + planName);
                         loadMetrics();
@@ -547,6 +583,9 @@ public class ReceptionistDashboard extends BaseDashboard {
                     }
                 } catch (Exception ex) {
                     setFeeStatus("Error: " + ex.getMessage(), true);
+                } finally {
+                    submitFeeBtn.setEnabled(true);
+                    submitFeeBtn.setText("Submit Payment & Extend Membership");
                 }
             }
         };
@@ -709,6 +748,8 @@ public class ReceptionistDashboard extends BaseDashboard {
         renewalTableModel.setRowCount(0);
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm");
 
+        // TreeMap: naturally sorted plan-wise revenue breakdown
+        TreeMap<String, Double> planSummary = new TreeMap<>();
         for (FeePayment fp : currentLoadedPayments) {
             String dateStr = fp.getPaymentDate() != null ? sdf.format(fp.getPaymentDate()) : "N/A";
             renewalTableModel.addRow(new Object[]{
@@ -722,8 +763,21 @@ public class ReceptionistDashboard extends BaseDashboard {
                     fp.getPaymentMode(),
                     fp.getRenewalDueDate() != null ? fp.getRenewalDueDate().toString() : "N/A"
             });
+            String pType = fp.getPlanType() != null ? fp.getPlanType() : "Other";
+            planSummary.put(pType, planSummary.getOrDefault(pType, 0.0) + fp.getAmount());
         }
-        renewalCountLabel.setText("Showing " + currentLoadedPayments.size() + " recorded transactions");
+
+        StringBuilder summaryText = new StringBuilder("Showing " + currentLoadedPayments.size() + " recorded transactions");
+        if (!planSummary.isEmpty()) {
+            summaryText.append("  |  By Plan: ");
+            boolean first = true;
+            for (Map.Entry<String, Double> entry : planSummary.entrySet()) {
+                if (!first) summaryText.append(", ");
+                summaryText.append(entry.getKey()).append(" (Rs. ").append(String.format("%,.0f", entry.getValue())).append(")");
+                first = false;
+            }
+        }
+        renewalCountLabel.setText(summaryText.toString());
     }
 
     /**
@@ -743,7 +797,12 @@ public class ReceptionistDashboard extends BaseDashboard {
             File saveFile = chooser.getSelectedFile();
             try {
                 FileExportUtil.exportPaymentsToCSV(currentLoadedPayments, saveFile);
-                JOptionPane.showMessageDialog(this, "Successfully exported " + currentLoadedPayments.size() + " payments to:\n" + saveFile.getAbsolutePath(), "Export Success", JOptionPane.INFORMATION_MESSAGE);
+                // Verify exported CSV tokens using java.io.StreamTokenizer
+                String tokenAudit = FileExportUtil.parseReceiptSummaryWithTokenizer(saveFile);
+                JOptionPane.showMessageDialog(this,
+                        "Successfully exported " + currentLoadedPayments.size() + " payments to:\n"
+                                + saveFile.getAbsolutePath() + "\n\nCSV Token Audit (StreamTokenizer):\n" + tokenAudit,
+                        "Export Success", JOptionPane.INFORMATION_MESSAGE);
             } catch (GymException ex) {
                 JOptionPane.showMessageDialog(this, "Export Failed: " + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
             }
@@ -904,21 +963,23 @@ public class ReceptionistDashboard extends BaseDashboard {
             return;
         }
 
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
         markPresentBtn.setEnabled(false);
         markPresentBtn.setText("Checking in...");
 
         SwingWorker<AttendanceRecord, Void> worker = new SwingWorker<>() {
             @Override
             protected AttendanceRecord doInBackground() throws Exception {
-                // Throws custom MemberNotFoundException if ID is invalid
-                return receptionistDAO.recordAttendanceByGymId(gymId);
+                // Multi-catch demonstration before returning result
+                try {
+                    return receptionistDAO.recordAttendanceByGymId(gymId);
+                } catch (MemberNotFoundException | ValidationException ex) {
+                    throw ex;
+                }
             }
 
             @Override
             protected void done() {
-                markPresentBtn.setEnabled(true);
-                markPresentBtn.setText("Mark Present");
-
                 try {
                     AttendanceRecord rec = get();
                     if (rec != null) {
@@ -927,6 +988,7 @@ public class ReceptionistDashboard extends BaseDashboard {
                         attendanceGymIdField.setText("");
                         // Producer-Consumer event dispatch (Syllabus Lectures 15-16)
                         ReceptionDeskEventQueue.getInstance().produceDeskEvent("Attendance Check-In: " + rec.getMemberName() + " (" + rec.getGymId() + ") checked in.");
+                        ReceptionDeskEventQueue.getInstance().registerActiveGymId(rec.getGymId());
                         loadAttendanceData("");
                         loadMetrics();
                     }
@@ -936,12 +998,17 @@ public class ReceptionistDashboard extends BaseDashboard {
                 } catch (ExecutionException e) {
                     Throwable cause = e.getCause();
                     // Catching custom exceptions (Lecture 3)
-                    if (cause instanceof MemberNotFoundException || cause instanceof com.gym.exception.ValidationException) {
+                    if (cause instanceof MemberNotFoundException || cause instanceof ValidationException) {
                         attendanceStatusLabel.setText(cause.getMessage());
                     } else {
                         attendanceStatusLabel.setText("Check-in Error: " + cause.getMessage());
                     }
                     attendanceStatusLabel.setForeground(Theme.ERROR_COLOR);
+                } finally {
+                    // Guaranteed UI state restoration
+                    markPresentBtn.setEnabled(true);
+                    markPresentBtn.setText("Mark Present");
+                    setCursor(Cursor.getDefaultCursor());
                 }
             }
         };
@@ -974,11 +1041,24 @@ public class ReceptionistDashboard extends BaseDashboard {
                                 "PRESENT"
                         });
                     }
-                    if (todayOnly) {
-                        attendanceCountLabel.setText("Today's Check-ins: " + currentLoadedAttendance.size());
-                    } else {
-                        attendanceCountLabel.setText("All Check-ins: " + currentLoadedAttendance.size());
+                    // HashSet (unique member emails) & LinkedHashSet (exact arrival order of Gym IDs)
+                    HashSet<String> uniqueEmails = new HashSet<>();
+                    LinkedHashSet<String> arrivalOrderIds = new LinkedHashSet<>();
+                    for (int i = currentLoadedAttendance.size() - 1; i >= 0; i--) {
+                        AttendanceRecord ar = currentLoadedAttendance.get(i);
+                        if (ar.getMemberEmail() != null && !ar.getMemberEmail().isEmpty()) {
+                            uniqueEmails.add(ar.getMemberEmail().toLowerCase());
+                        }
+                        if (ar.getGymId() != null && !ar.getGymId().isEmpty()) {
+                            arrivalOrderIds.add(ar.getGymId());
+                        }
                     }
+
+                    String prefix = todayOnly ? "Today's Check-ins: " : "All Check-ins: ";
+                    String arrivalStr = arrivalOrderIds.isEmpty() ? "None" : String.join(" -> ", arrivalOrderIds);
+                    attendanceCountLabel.setText(prefix + currentLoadedAttendance.size()
+                            + "  |  Unique Members: " + uniqueEmails.size()
+                            + "  |  Arrival Order: " + arrivalStr);
                 } catch (Exception ex) {
                     attendanceCountLabel.setText("Error loading attendance: " + ex.getMessage());
                 }
@@ -1174,6 +1254,22 @@ public class ReceptionistDashboard extends BaseDashboard {
             LocalDate nextDue = LocalDate.now().plusMonths(planMonths[idx]);
             renewalPreviewLabel.setText("Next Renewal Due: " + nextDue);
         }
+    }
+
+    /**
+     * Compact Audit Log & Live Thread Status dialog opened from the bottom Desk Event Feed.
+     * Displays LinkedHashMap audit entries formatted with StringBuffer, ListIterator reverse order,
+     * and live Thread.State / priority diagnostics.
+     */
+    private void showDeskAuditDialog() {
+        List<String> reversedEvents = ReceptionDeskEventQueue.getInstance().getDeskAuditEntries(true);
+        String transcript = FileExportUtil.buildThreadSafeAuditTranscript(reversedEvents);
+        String threadStatus = (liveDeskTracker != null
+                ? liveDeskTracker.getThreadName() + " [" + liveDeskTracker.getThreadState() + ", P" + liveDeskTracker.getThreadPriority() + "]"
+                : "Desk-LiveMonitor-Thread")
+                + "\n" + ReceptionDeskEventQueue.getInstance().getConsumerThreadDiagnostics();
+        ThemedDialog.showInfo(this, "Desk Event Audit Log (Latest First)",
+                transcript + "\n--- Background Threads ---\n" + threadStatus);
     }
 
     @Override

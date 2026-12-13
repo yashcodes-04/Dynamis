@@ -519,4 +519,45 @@ public class ReceptionistDAO implements GenericDAO<FeePayment, Integer> {
                 .mapToDouble(FeePayment::getAmount)
                 .sum();
     }
+
+    /**
+     * Syllabus Unit 2: TreeMap for naturally sorted plan-wise revenue summary.
+     */
+    public TreeMap<String, Double> getPlanWiseRevenueSummary() throws SQLException {
+        TreeMap<String, Double> summary = new TreeMap<>();
+        for (FeePayment fp : getAll()) {
+            String plan = fp.getPlanType() != null ? fp.getPlanType() : "Unknown";
+            summary.put(plan, summary.getOrDefault(plan, 0.0) + fp.getAmount());
+        }
+        return summary;
+    }
+
+    /**
+     * Syllabus Unit 2: HashSet for fast O(1) unique checked-in member emails today.
+     */
+    public HashSet<String> getTodayUniqueCheckedInEmails() throws SQLException {
+        HashSet<String> emails = new HashSet<>();
+        for (AttendanceRecord ar : getAttendanceHistory("", true)) {
+            if (ar.getMemberEmail() != null && !ar.getMemberEmail().trim().isEmpty()) {
+                emails.add(ar.getMemberEmail().trim().toLowerCase());
+            }
+        }
+        return emails;
+    }
+
+    /**
+     * Syllabus Unit 2: LinkedHashSet for preserving exact check-in arrival order of unique Gym IDs today.
+     */
+    public LinkedHashSet<String> getTodayArrivalOrderGymIds() throws SQLException {
+        LinkedHashSet<String> gymIds = new LinkedHashSet<>();
+        List<AttendanceRecord> todayRecords = getAttendanceHistory("", true);
+        // Iterate oldest-to-newest so arrival order is preserved
+        for (int i = todayRecords.size() - 1; i >= 0; i--) {
+            String gid = todayRecords.get(i).getGymId();
+            if (gid != null && !gid.trim().isEmpty()) {
+                gymIds.add(gid.trim());
+            }
+        }
+        return gymIds;
+    }
 }
