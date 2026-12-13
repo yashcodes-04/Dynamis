@@ -20,7 +20,6 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -28,27 +27,18 @@ public class DietPlanGeneratorService {
 
     private final CalorieCalculatorService calorieService = new CalorieCalculatorService();
     private final DietRecommendationService recommendationService = new DietRecommendationService();
-    private final Random random = new Random();
+    private int generationCycle = 0;
 
     /**
-     * Computes slot-by-slot calorie allocations using TreeMap ordered by daily meal sequence.
+     * Computes slot-by-slot calorie allocations for the 5 daily meals using TreeMap ordered by meal sequence.
      */
-    public Map<Integer, Integer> calculateSlotCalorieDistribution(int totalTargetCalories, int preferredMeals) {
+    public Map<Integer, Integer> calculateSlotCalorieDistribution(int totalTargetCalories) {
         Map<Integer, Integer> slotCalories = new TreeMap<>();
-        // Weight split across the 5 standard daily slots: Breakfast, Snack1, Lunch, Snack2, Dinner
-        if (preferredMeals <= 3) {
-            slotCalories.put(0, (int) Math.round(totalTargetCalories * 0.28)); // Breakfast
-            slotCalories.put(1, (int) Math.round(totalTargetCalories * 0.08)); // Mid-Morning Snack
-            slotCalories.put(2, (int) Math.round(totalTargetCalories * 0.32)); // Lunch
-            slotCalories.put(3, (int) Math.round(totalTargetCalories * 0.07)); // Evening Snack
-            slotCalories.put(4, (int) Math.round(totalTargetCalories * 0.25)); // Dinner
-        } else {
-            slotCalories.put(0, (int) Math.round(totalTargetCalories * 0.24)); // Breakfast
-            slotCalories.put(1, (int) Math.round(totalTargetCalories * 0.11)); // Mid-Morning Snack
-            slotCalories.put(2, (int) Math.round(totalTargetCalories * 0.29)); // Lunch
-            slotCalories.put(3, (int) Math.round(totalTargetCalories * 0.11)); // Evening Snack
-            slotCalories.put(4, (int) Math.round(totalTargetCalories * 0.25)); // Dinner
-        }
+        slotCalories.put(0, (int) Math.round(totalTargetCalories * 0.24)); // Breakfast
+        slotCalories.put(1, (int) Math.round(totalTargetCalories * 0.11)); // Mid-Morning Snack
+        slotCalories.put(2, (int) Math.round(totalTargetCalories * 0.29)); // Lunch
+        slotCalories.put(3, (int) Math.round(totalTargetCalories * 0.11)); // Evening Snack
+        slotCalories.put(4, (int) Math.round(totalTargetCalories * 0.25)); // Dinner
         return slotCalories;
     }
 
@@ -82,7 +72,7 @@ public class DietPlanGeneratorService {
                                 pref.getActivityLevel()),
                         pref.getFitnessGoal());
 
-        Map<Integer, Integer> slotCalories = calculateSlotCalorieDistribution(targetCalories, pref.getMealsPerDay());
+        Map<Integer, Integer> slotCalories = calculateSlotCalorieDistribution(targetCalories);
         double[] budgetWeights = {0.22, 0.12, 0.29, 0.11, 0.26};
 
         // Queue / Deque of pending meal slots (Lecture 6-7)
@@ -114,6 +104,7 @@ public class DietPlanGeneratorService {
             }
         }
         double runningCost = 0.0;
+        int cycle = generationCycle++;
 
         int index = 0;
         while (!pendingSlots.isEmpty()) {
@@ -121,12 +112,11 @@ public class DietPlanGeneratorService {
             int slotCalTarget = slotCalories.get(index);
             double slotBudgetShare = pref.getDailyBudget() * budgetWeights[index];
 
-            DietRecommendationService.RankedRecommendationSet<ScoredFoodItem> ranked =
+            List<ScoredFoodItem> candidates =
                     recommendationService.rankFoodsForSlot(
                             allFoods, pref, slot, slotCalTarget, slotBudgetShare,
                             ScoredFoodItem.BY_MATCH_SCORE_DESC, 0, 20);
 
-            List<ScoredFoodItem> candidates = ranked.getItems();
             if (candidates.isEmpty()) {
                 throw new DietGenerationException(
                         "No suitable food items found for '" + slot + "' under your strict "
@@ -136,7 +126,7 @@ public class DietPlanGeneratorService {
             }
 
             // Pick a varied high-scoring affordable food item (rotating across top matches so plan changes cleanly)
-            ScoredFoodItem chosen = pickVariedAffordableCandidate(candidates, usedFoodIds, previousFoodIds, runningCost, pref.getDailyBudget(), index);
+            ScoredFoodItem chosen = pickVariedAffordableCandidate(candidates, usedFoodIds, previousFoodIds, runningCost, pref.getDailyBudget(), index, cycle);
             if (chosen == null) {
                 throw new DietGenerationException(
                         "Unable to build a complete 5-meal plan within your daily budget of Rs. "
@@ -164,7 +154,6 @@ public class DietPlanGeneratorService {
             );
             meal.setFoodCategory(chosen.getFood().getFoodCategory());
             meal.setDietaryClassification(chosen.getFood().getDietaryClassification());
-            meal.setCuisine(chosen.getFood().getCuisine());
             plan.putMeal(slot, meal);
             index++;
         }
@@ -187,7 +176,8 @@ public class DietPlanGeneratorService {
             Set<Integer> previousFoodIds,
             double runningCost,
             double dailyBudget,
-            int slotIndex) {
+            int slotIndex,
+            int cycle) {
 
         double remainingMinReserve = getRemainingBudgetReserve(slotIndex);
 
@@ -218,7 +208,7 @@ public class DietPlanGeneratorService {
             List<ScoredFoodItem> pickPool = !freshPool.isEmpty() ? freshPool : nearTopPool;
             if (!pickPool.isEmpty()) {
                 int bound = Math.min(4, pickPool.size());
-                return pickPool.get(random.nextInt(bound));
+                return pickPool.get((cycle + slotIndex) % bound);
             }
             return affordableUnique.get(0);
         }
@@ -232,7 +222,7 @@ public class DietPlanGeneratorService {
         }
         if (!affordableAny.isEmpty()) {
             int bound = Math.min(3, affordableAny.size());
-            return affordableAny.get(random.nextInt(bound));
+            return affordableAny.get((cycle + slotIndex) % bound);
         }
 
         // Third pass: pick the cheapest valid item (at 1.0x base serving if needed) if it fits remaining budget

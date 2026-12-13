@@ -15,20 +15,14 @@ import com.gym.model.PersonalizedDietPlan;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.ListIterator;
 
 public class DietExportUtil {
-
-    private static final SimpleDateFormat FORMATTER = new SimpleDateFormat("dd MMM yyyy, hh:mm a");
 
     /**
      * Exports a generated PersonalizedDietPlan to a formatted text report using FileWriter & BufferedWriter,
@@ -44,12 +38,12 @@ public class DietExportUtil {
         report.append("================================================================================\n");
         report.append("Plan Title     : ").append(plan.getPlanTitle()).append("\n");
         report.append("Member Email   : ").append(plan.getMemberEmail() != null ? plan.getMemberEmail() : "Member").append("\n");
-        report.append("Generated On   : ").append(FORMATTER.format(new Date())).append("\n");
+        report.append("Plan Status    : ").append(plan.getCreatedAt() != null ? "Saved on " + plan.getCreatedAt() : "Current Session Plan").append("\n");
         report.append("Goal           : ").append(plan.getFitnessGoal()).append("\n");
         report.append("Body Type      : ").append(plan.getBodyType()).append(" (Descriptive)\n");
         if (pref != null) {
-            report.append("Diet & Cuisine : ").append(pref.getDietaryPreference())
-                  .append(" | Cuisine: ").append(pref.getPreferredCuisine())
+            report.append("Diet & Budget  : ").append(pref.getDietaryPreference())
+                  .append(" | Category: ").append(pref.getPreferredCategory())
                   .append(" | Budget: Rs. ").append(String.format("%.0f", pref.getDailyBudget())).append("/day\n");
             report.append("Exclusions     : Allergies=[").append(safe(pref.getAllergies()))
                   .append("]  Dislikes=[").append(safe(pref.getDislikedFoods())).append("]\n");
@@ -130,25 +124,6 @@ public class DietExportUtil {
             throw new GymException("Failed to read diet file: " + ex.getMessage(), ex);
         }
         return lines;
-    }
-
-    /**
-     * Demonstrates Byte Streams (FileInputStream / FileOutputStream) for copying/backing up a plan file.
-     */
-    public static void copyPlanSnapshotByteStream(File source, File destination) throws GymException {
-        if (source == null || !source.exists()) {
-            throw new ValidationException("Source file does not exist for snapshot copy.");
-        }
-        try (FileInputStream fis = new FileInputStream(source);
-             FileOutputStream fos = new FileOutputStream(destination)) {
-            byte[] buffer = new byte[1024];
-            int bytesRead;
-            while ((bytesRead = fis.read(buffer)) != -1) {
-                fos.write(buffer, 0, bytesRead);
-            }
-        } catch (IOException ex) {
-            throw new GymException("Byte-stream copy error: " + ex.getMessage(), ex);
-        }
     }
 
     private static String safe(String s) {

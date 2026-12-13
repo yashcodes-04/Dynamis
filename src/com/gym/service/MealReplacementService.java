@@ -14,16 +14,12 @@ import com.gym.model.ScoredFoodItem;
 
 import java.sql.Timestamp;
 import java.util.Comparator;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.stream.Collectors;
 
 public class MealReplacementService {
 
     private final DietRecommendationService recommendationService = new DietRecommendationService();
-
-    // LinkedList storing in-session replacement history (Lecture 5)
-    private final LinkedList<MealReplacementRecord> sessionReplacementHistory = new LinkedList<>();
 
     /**
      * Finds, ranks, and compares replacement options for a meal slot while preserving member preferences.
@@ -44,12 +40,12 @@ public class MealReplacementService {
         int slotCalTarget = currentMeal != null ? currentMeal.getCalories() : Math.max(150, pref.getTargetCalories() / 5);
         double slotBudgetShare = pref.getDailyBudget() / 5.0;
 
-        DietRecommendationService.RankedRecommendationSet<ScoredFoodItem> ranked =
+        List<ScoredFoodItem> ranked =
                 recommendationService.rankFoodsForSlot(
                         allFoods, pref, mealSlot, slotCalTarget, slotBudgetShare,
                         sortComparator, 0, 30);
 
-        List<ScoredFoodItem> alternatives = ranked.getItems().stream()
+        List<ScoredFoodItem> alternatives = ranked.stream()
                 .filter(s -> s.getFood().getId() != currentFoodId)
                 .collect(Collectors.toList());
 
@@ -107,11 +103,10 @@ public class MealReplacementService {
         );
         updatedMeal.setFoodCategory(selectedAlternative.getFood().getFoodCategory());
         updatedMeal.setDietaryClassification(selectedAlternative.getFood().getDietaryClassification());
-        updatedMeal.setCuisine(selectedAlternative.getFood().getCuisine());
 
         plan.putMeal(mealSlot, updatedMeal); // automatically recalculates daily totals
 
-        MealReplacementRecord record = new MealReplacementRecord(
+        return new MealReplacementRecord(
                 0,
                 plan.getId(),
                 userId,
@@ -122,11 +117,5 @@ public class MealReplacementService {
                 updatedMeal.getFoodName(),
                 new Timestamp(System.currentTimeMillis())
         );
-        sessionReplacementHistory.addFirst(record);
-        return record;
-    }
-
-    public List<MealReplacementRecord> getSessionReplacementHistory() {
-        return sessionReplacementHistory;
     }
 }

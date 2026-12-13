@@ -85,7 +85,6 @@ public class FoodItemDAO implements GenericDAO<FoodItem, Integer> {
                 rs.getString("food_name"),
                 rs.getString("food_category"),
                 rs.getString("dietary_classification"),
-                rs.getString("cuisine"),
                 rs.getString("meal_slot"),
                 rs.getString("serving_size"),
                 rs.getInt("calories"),

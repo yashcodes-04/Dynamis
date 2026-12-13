@@ -12,7 +12,6 @@ public class DietPlanMeal extends NutritionEntity implements NutritionEntity.Nut
     private String foodName;
     private String foodCategory;
     private String dietaryClassification;
-    private String cuisine;
     private String servingSize;
     private double servingsMultiplier;
     private int calories;
@@ -67,9 +66,6 @@ public class DietPlanMeal extends NutritionEntity implements NutritionEntity.Nut
 
     public String getDietaryClassification() { return dietaryClassification; }
     public void setDietaryClassification(String dietaryClassification) { this.dietaryClassification = dietaryClassification; }
-
-    public String getCuisine() { return cuisine; }
-    public void setCuisine(String cuisine) { this.cuisine = cuisine; }
 
     public String getServingSize() { return servingSize; }
     public void setServingSize(String servingSize) { this.servingSize = servingSize; }

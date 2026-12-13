@@ -135,7 +135,7 @@ public class MealReplacementDialog extends JDialog {
         center.setBackground(Theme.BG_DARK);
         center.setBorder(new EmptyBorder(16, 22, 16, 22));
 
-        String[] cols = {"Alternative Food", "Category", "Diet Type", "Cuisine", "Serving", "Calories", "Protein", "Cost", "Match", "Comparison vs Current"};
+        String[] cols = {"Alternative Food", "Category", "Diet Type", "Serving", "Calories", "Protein", "Cost", "Match", "Comparison vs Current"};
         tableModel = new DefaultTableModel(cols, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -145,16 +145,15 @@ public class MealReplacementDialog extends JDialog {
 
         altTable = new JTable(tableModel);
         styleTable(altTable);
-        altTable.getColumnModel().getColumn(0).setPreferredWidth(200);
-        altTable.getColumnModel().getColumn(1).setPreferredWidth(100);
-        altTable.getColumnModel().getColumn(2).setPreferredWidth(90);
-        altTable.getColumnModel().getColumn(3).setPreferredWidth(75);
-        altTable.getColumnModel().getColumn(4).setPreferredWidth(115);
-        altTable.getColumnModel().getColumn(5).setPreferredWidth(65);
-        altTable.getColumnModel().getColumn(6).setPreferredWidth(55);
+        altTable.getColumnModel().getColumn(0).setPreferredWidth(220);
+        altTable.getColumnModel().getColumn(1).setPreferredWidth(115);
+        altTable.getColumnModel().getColumn(2).setPreferredWidth(95);
+        altTable.getColumnModel().getColumn(3).setPreferredWidth(125);
+        altTable.getColumnModel().getColumn(4).setPreferredWidth(70);
+        altTable.getColumnModel().getColumn(5).setPreferredWidth(60);
+        altTable.getColumnModel().getColumn(6).setPreferredWidth(60);
         altTable.getColumnModel().getColumn(7).setPreferredWidth(55);
-        altTable.getColumnModel().getColumn(8).setPreferredWidth(50);
-        altTable.getColumnModel().getColumn(9).setPreferredWidth(165);
+        altTable.getColumnModel().getColumn(8).setPreferredWidth(175);
 
         altTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
@@ -273,7 +272,6 @@ public class MealReplacementDialog extends JDialog {
                         s.getFood().getFoodName(),
                         s.getFood().getFoodCategory(),
                         s.getFood().getDietaryClassification(),
-                        s.getFood().getCuisine(),
                         s.getFormattedServing(),
                         s.getScaledCalories() + " kcal",
                         String.format("%.1fg", s.getScaledProtein()),

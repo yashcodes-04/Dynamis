@@ -11,7 +11,6 @@ import com.gym.model.ScoredFoodItem;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.PriorityQueue;
@@ -26,22 +25,6 @@ public class DietRecommendationService {
     @FunctionalInterface
     public interface FoodEligibilityRule {
         boolean isEligible(FoodItem food, MemberDietPreference pref);
-    }
-
-    /**
-     * Lecture 24: Generic container holding ranked/paginated recommendation results.
-     */
-    public static class RankedRecommendationSet<T> {
-        private final List<T> items;
-        private final int totalCandidates;
-
-        public RankedRecommendationSet(List<T> items, int totalCandidates) {
-            this.items = items;
-            this.totalCandidates = totalCandidates;
-        }
-
-        public List<T> getItems() { return items; }
-        public int getTotalCandidates() { return totalCandidates; }
     }
 
     private final FoodEligibilityRule dietaryRule = (food, pref) -> matchesDietaryPreference(food, pref.getDietaryPreference());
@@ -182,61 +165,48 @@ public class DietRecommendationService {
         int score = 0;
         StringBuilder reason = new StringBuilder();
 
-        // 1. Dietary category alignment (up to 24 pts) so Non-Veg/Eggetarian/Vegetarian members get their real category prioritized
+        // 1. Dietary category alignment (up to 28 pts) so Non-Veg/Eggetarian/Vegetarian members get their real category prioritized
         String prefDiet = pref.getDietaryPreference() != null ? pref.getDietaryPreference().trim() : "Vegetarian";
         String foodDiet = food.getDietaryClassification() != null ? food.getDietaryClassification().trim() : "Vegan";
         if ("Non-Vegetarian".equalsIgnoreCase(prefDiet)) {
             if ("Non-Vegetarian".equalsIgnoreCase(foodDiet)) {
-                score += 24;
+                score += 28;
                 reason.append("Non-Veg match");
             } else if ("Eggetarian".equalsIgnoreCase(foodDiet)) {
-                score += 14;
-            } else {
-                score += 2;
-            }
-        } else if ("Eggetarian".equalsIgnoreCase(prefDiet)) {
-            if ("Eggetarian".equalsIgnoreCase(foodDiet)) {
-                score += 24;
-                reason.append("Eggetarian match");
-            } else if ("Vegetarian".equalsIgnoreCase(foodDiet)) {
-                score += 10;
+                score += 16;
             } else {
                 score += 4;
             }
+        } else if ("Eggetarian".equalsIgnoreCase(prefDiet)) {
+            if ("Eggetarian".equalsIgnoreCase(foodDiet)) {
+                score += 28;
+                reason.append("Eggetarian match");
+            } else if ("Vegetarian".equalsIgnoreCase(foodDiet)) {
+                score += 14;
+            } else {
+                score += 6;
+            }
         } else if ("Vegetarian".equalsIgnoreCase(prefDiet)) {
             if ("Vegetarian".equalsIgnoreCase(foodDiet)) {
-                score += 22;
+                score += 28;
                 reason.append("Vegetarian match");
             } else {
-                score += 12;
+                score += 16;
             }
         } else {
-            score += 22;
+            score += 28;
             reason.append("Vegan match");
         }
 
-        // 2. Food Category Focus match (up to 20 pts)
+        // 2. Food Category Focus match (up to 24 pts)
         String catFocus = pref.getPreferredCategory();
         if (catFocus == null || "All Categories".equalsIgnoreCase(catFocus.trim())) {
-            score += 10;
+            score += 12;
         } else if (matchesCategoryFocus(food, catFocus)) {
-            score += 20;
+            score += 24;
             reason.append(", Category match");
         } else {
             score += 2;
-        }
-
-        // 3. Cuisine match (up to 18 pts)
-        String prefCuisine = pref.getPreferredCuisine() != null ? pref.getPreferredCuisine().trim() : "Any";
-        String foodCuisine = food.getCuisine() != null ? food.getCuisine().trim() : "Any";
-        if ("Any".equalsIgnoreCase(prefCuisine) || "Any".equalsIgnoreCase(foodCuisine)) {
-            score += 13;
-        } else if (prefCuisine.equalsIgnoreCase(foodCuisine)
-                || ("Indian".equalsIgnoreCase(prefCuisine) && foodCuisine.toLowerCase().contains("indian"))) {
-            score += 18;
-            reason.append(", Matches ").append(prefCuisine).append(" cuisine");
-        } else {
-            score += 5;
         }
 
         double multiplier = chooseServingMultiplier(food, slotCalorieTarget, slotBudgetShare);
@@ -244,20 +214,20 @@ public class DietRecommendationService {
         double scaledProtein = food.getProtein() * multiplier;
         double scaledCost = food.getPricePerServing() * multiplier;
 
-        // 4. Calorie fit closeness (up to 16 pts)
+        // 3. Calorie fit closeness (up to 20 pts)
         int calDiff = Math.abs(scaledCal - slotCalorieTarget);
         if (calDiff <= 45) {
-            score += 16;
+            score += 20;
             reason.append(", Exact calorie fit");
         } else if (calDiff <= 110) {
-            score += 12;
+            score += 15;
         } else if (calDiff <= 180) {
-            score += 7;
+            score += 9;
         } else {
-            score += 3;
+            score += 4;
         }
 
-        // 5. Protein & Goal priority (up to 14 pts)
+        // 4. Protein & Goal priority (up to 18 pts)
         boolean highProteinGoal = "High-Protein".equalsIgnoreCase(pref.getMacroPreference())
                 || CalorieCalculatorService.GOAL_MUSCLE.equalsIgnoreCase(pref.getFitnessGoal())
                 || CalorieCalculatorService.GOAL_RECOMP.equalsIgnoreCase(pref.getFitnessGoal());
@@ -265,28 +235,28 @@ public class DietRecommendationService {
         double proteinCalRatio = scaledCal > 0 ? (scaledProtein * 4.0) / scaledCal : 0.0;
         if (highProteinGoal) {
             if (proteinCalRatio >= 0.25) {
-                score += 14;
+                score += 18;
                 reason.append(", High protein");
             } else if (proteinCalRatio >= 0.16) {
-                score += 10;
+                score += 12;
             } else {
-                score += 4;
+                score += 5;
             }
         } else {
             if (proteinCalRatio >= 0.14 && proteinCalRatio <= 0.32) {
-                score += 14;
+                score += 18;
             } else {
-                score += 8;
+                score += 10;
             }
         }
 
-        // 6. Budget fit (up to 8 pts)
+        // 5. Budget fit (up to 10 pts)
         if (scaledCost <= slotBudgetShare * 1.15) {
-            score += 8;
+            score += 10;
         } else if (scaledCost <= slotBudgetShare * 1.4) {
-            score += 5;
+            score += 6;
         } else {
-            score += 1;
+            score += 2;
         }
 
         return new ScoredFoodItem(food, Math.min(100, score), multiplier, reason.toString());
@@ -295,7 +265,7 @@ public class DietRecommendationService {
     /**
      * Ranks all eligible candidates using PriorityQueue & Stream API (filter, map, sorted, skip, limit).
      */
-    public RankedRecommendationSet<ScoredFoodItem> rankFoodsForSlot(
+    public List<ScoredFoodItem> rankFoodsForSlot(
             List<FoodItem> allFoods,
             MemberDietPreference pref,
             String mealSlot,
@@ -322,12 +292,10 @@ public class DietRecommendationService {
                 ? customComparator
                 : ScoredFoodItem.BY_MATCH_SCORE_DESC;
 
-        List<ScoredFoodItem> paged = allScored.stream()
+        return allScored.stream()
                 .sorted(sortComp)
                 .skip(Math.max(0, skip))
                 .limit(limit > 0 ? limit : allScored.size())
                 .collect(Collectors.toList());
-
-        return new RankedRecommendationSet<>(paged, allScored.size());
     }
 }
