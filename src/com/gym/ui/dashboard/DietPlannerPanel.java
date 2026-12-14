@@ -1096,12 +1096,11 @@ public class DietPlannerPanel extends JPanel {
             ThemedDialog.showWarning(this, "No Plan", "Please generate or load a diet plan before exporting.");
             return;
         }
-        JFileChooser chooser = new JFileChooser();
-        chooser.setSelectedFile(new File(asText ? "dynamis_personalized_diet.txt" : "dynamis_personalized_diet.csv"));
-        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+        String defaultName = asText ? "dynamis_personalized_diet.txt" : "dynamis_personalized_diet.csv";
+        final File target = Theme.chooseSaveFile(this, "Save Diet Plan", defaultName);
+        if (target == null) {
             return;
         }
-        final File target = chooser.getSelectedFile();
         workerCoordinator.submitTask(new Runnable() {
             @Override
             public void run() {
@@ -1124,11 +1123,10 @@ public class DietPlannerPanel extends JPanel {
     }
 
     private void handleReadExportedFile() {
-        JFileChooser chooser = new JFileChooser();
-        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+        final File source = Theme.chooseOpenFile(this, "Open Diet Plan File");
+        if (source == null) {
             return;
         }
-        final File source = chooser.getSelectedFile();
         workerCoordinator.submitTask(new Runnable() {
             @Override
             public void run() {

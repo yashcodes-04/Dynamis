@@ -18,3 +18,4 @@ db.properties
 sources.txt
 Thumbs.db
 .DS_Store
+/receipts/

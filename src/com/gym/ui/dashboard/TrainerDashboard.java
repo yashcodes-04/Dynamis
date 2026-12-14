@@ -694,11 +694,8 @@ public class TrainerDashboard extends BaseDashboard {
             return;
         }
 
-        JFileChooser chooser = new JFileChooser();
-        chooser.setSelectedFile(new File("gym_trainees_roster.csv"));
-        int res = chooser.showSaveDialog(this);
-        if (res == JFileChooser.APPROVE_OPTION) {
-            File target = chooser.getSelectedFile();
+        File target = Theme.chooseSaveFile(this, "Export Trainees Roster", "gym_trainees_roster.csv");
+        if (target != null) {
             try {
                 TrainerDAO.exportTraineesToCSV(currentLoadedTrainees, target);
                 ThemedDialog.showSuccess(this, "Export Succeeded", "Trainee roster exported successfully to:\n" + target.getAbsolutePath());
@@ -1145,13 +1142,9 @@ public class TrainerDashboard extends BaseDashboard {
             return;
         }
 
-        JFileChooser chooser = new JFileChooser();
         String safeName = currentSelectedPlan.getPlanName().toLowerCase().replaceAll("[^a-z0-9]", "_") + ".txt";
-        chooser.setSelectedFile(new File(safeName));
-
-        int res = chooser.showSaveDialog(this);
-        if (res == JFileChooser.APPROVE_OPTION) {
-            File target = chooser.getSelectedFile();
+        File target = Theme.chooseSaveFile(this, "Export Diet Plan", safeName);
+        if (target != null) {
             try {
                 TrainerDAO.exportDietPlanToText(currentSelectedPlan, target);
                 ThemedDialog.showSuccess(this, "Plan Exported",

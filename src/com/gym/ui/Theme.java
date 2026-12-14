@@ -13,6 +13,7 @@ import javax.swing.plaf.basic.BasicScrollBarUI;
 import java.awt.*;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.io.File;
 
 public class Theme {
     // Color Palette
@@ -285,6 +286,42 @@ public class Theme {
         label.setFont(new Font("Segoe UI", Font.BOLD, 13));
         label.setForeground(new Color(220, 224, 233));
         return label;
+    }
+
+    /**
+     * Opens a native OS Save File dialog (avoids dark Swing UIManager color clashes in JFileChooser).
+     */
+    public static File chooseSaveFile(Component parent, String title, String defaultFileName) {
+        return showNativeFileDialog(parent, title, FileDialog.SAVE, defaultFileName);
+    }
+
+    /**
+     * Opens a native OS Open File dialog (avoids dark Swing UIManager color clashes in JFileChooser).
+     */
+    public static File chooseOpenFile(Component parent, String title) {
+        return showNativeFileDialog(parent, title, FileDialog.LOAD, null);
+    }
+
+    private static File showNativeFileDialog(Component parent, String title, int mode, String defaultFileName) {
+        Window owner = parent != null ? SwingUtilities.getWindowAncestor(parent) : null;
+        FileDialog dialog;
+        if (owner instanceof Frame) {
+            dialog = new FileDialog((Frame) owner, title, mode);
+        } else if (owner instanceof Dialog) {
+            dialog = new FileDialog((Dialog) owner, title, mode);
+        } else {
+            dialog = new FileDialog((Frame) null, title, mode);
+        }
+        if (defaultFileName != null && !defaultFileName.trim().isEmpty()) {
+            dialog.setFile(defaultFileName);
+        }
+        dialog.setVisible(true);
+        String dir = dialog.getDirectory();
+        String file = dialog.getFile();
+        if (dir == null || file == null) {
+            return null;
+        }
+        return new File(dir, file);
     }
 
     public static JScrollPane createModernScrollPane(Component view) {

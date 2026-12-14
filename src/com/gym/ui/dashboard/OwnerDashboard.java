@@ -338,11 +338,8 @@ public class OwnerDashboard extends BaseDashboard {
             return;
         }
 
-        JFileChooser chooser = new JFileChooser();
-        chooser.setSelectedFile(new File("gym_monthly_revenue_stats.csv"));
-        int res = chooser.showSaveDialog(this);
-        if (res == JFileChooser.APPROVE_OPTION) {
-            File target = chooser.getSelectedFile();
+        File target = Theme.chooseSaveFile(this, "Export Monthly Revenue Stats", "gym_monthly_revenue_stats.csv");
+        if (target != null) {
             try {
                 OwnerDAO.exportMonthlyStatsToCSV(currentLoadedStats, target);
                 ThemedDialog.showSuccess(this, "Export Succeeded",
@@ -541,11 +538,8 @@ public class OwnerDashboard extends BaseDashboard {
             return;
         }
 
-        JFileChooser chooser = new JFileChooser();
-        chooser.setSelectedFile(new File("gym_inactive_members_retention.csv"));
-        int res = chooser.showSaveDialog(this);
-        if (res == JFileChooser.APPROVE_OPTION) {
-            File target = chooser.getSelectedFile();
+        File target = Theme.chooseSaveFile(this, "Export Inactive Members CSV", "gym_inactive_members_retention.csv");
+        if (target != null) {
             try {
                 OwnerDAO.exportInactiveMembersToCSV(currentLoadedInactive, target);
                 ThemedDialog.showSuccess(this, "Export Succeeded",
@@ -648,14 +642,10 @@ public class OwnerDashboard extends BaseDashboard {
             loadReportPreview();
         }
 
-        JFileChooser chooser = new JFileChooser();
         int idx = reportTypeCombo.getSelectedIndex();
         String filename = idx == 0 ? "executive_financial_report.txt" : "inactive_members_retention_report.txt";
-        chooser.setSelectedFile(new File(filename));
-
-        int res = chooser.showSaveDialog(this);
-        if (res == JFileChooser.APPROVE_OPTION) {
-            File target = chooser.getSelectedFile();
+        File target = Theme.chooseSaveFile(this, "Save Executive Report", filename);
+        if (target != null) {
             try {
                 OwnerDAO.exportReportToFile(currentGeneratedReportText, target);
                 ThemedDialog.showSuccess(this, "Report Exported",

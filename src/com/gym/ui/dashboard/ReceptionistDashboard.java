@@ -789,22 +789,17 @@ public class ReceptionistDashboard extends BaseDashboard {
             return;
         }
 
-        JFileChooser chooser = new JFileChooser();
-        chooser.setSelectedFile(new File("gym_payments_export.csv"));
-        int userChoice = chooser.showSaveDialog(this);
-
-        if (userChoice == JFileChooser.APPROVE_OPTION) {
-            File saveFile = chooser.getSelectedFile();
+        File saveFile = Theme.chooseSaveFile(this, "Export Payments CSV", "gym_payments_export.csv");
+        if (saveFile != null) {
             try {
                 FileExportUtil.exportPaymentsToCSV(currentLoadedPayments, saveFile);
                 // Verify exported CSV tokens using java.io.StreamTokenizer
                 String tokenAudit = FileExportUtil.parseReceiptSummaryWithTokenizer(saveFile);
-                JOptionPane.showMessageDialog(this,
+                ThemedDialog.showSuccess(this, "Export Success",
                         "Successfully exported " + currentLoadedPayments.size() + " payments to:\n"
-                                + saveFile.getAbsolutePath() + "\n\nCSV Token Audit (StreamTokenizer):\n" + tokenAudit,
-                        "Export Success", JOptionPane.INFORMATION_MESSAGE);
+                                + saveFile.getAbsolutePath() + "\n\nCSV Token Audit (StreamTokenizer):\n" + tokenAudit);
             } catch (GymException ex) {
-                JOptionPane.showMessageDialog(this, "Export Failed: " + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+                ThemedDialog.showError(this, "Export Failed", ex.getMessage());
             }
         }
     }
@@ -1076,17 +1071,14 @@ public class ReceptionistDashboard extends BaseDashboard {
             return;
         }
 
-        JFileChooser chooser = new JFileChooser();
-        chooser.setSelectedFile(new File("gym_attendance_export.csv"));
-        int userChoice = chooser.showSaveDialog(this);
-
-        if (userChoice == JFileChooser.APPROVE_OPTION) {
-            File saveFile = chooser.getSelectedFile();
+        File saveFile = Theme.chooseSaveFile(this, "Export Attendance CSV", "gym_attendance_export.csv");
+        if (saveFile != null) {
             try {
                 FileExportUtil.exportAttendanceToCSV(currentLoadedAttendance, saveFile);
-                JOptionPane.showMessageDialog(this, "Successfully exported " + currentLoadedAttendance.size() + " attendance logs to:\n" + saveFile.getAbsolutePath(), "Export Success", JOptionPane.INFORMATION_MESSAGE);
+                ThemedDialog.showSuccess(this, "Export Success",
+                        "Successfully exported " + currentLoadedAttendance.size() + " attendance logs to:\n" + saveFile.getAbsolutePath());
             } catch (GymException ex) {
-                JOptionPane.showMessageDialog(this, "Export Failed: " + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+                ThemedDialog.showError(this, "Export Failed", ex.getMessage());
             }
         }
     }
@@ -1095,12 +1087,8 @@ public class ReceptionistDashboard extends BaseDashboard {
      * Demonstrates Unit 6 (Lectures 25-27): Import and validate records from CSV using Character Stream (BufferedReader/FileReader)
      */
     private void handleImportAttendanceCSV() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Select Attendance CSV File to Import");
-        int userChoice = chooser.showOpenDialog(this);
-
-        if (userChoice == JFileChooser.APPROVE_OPTION) {
-            File sourceFile = chooser.getSelectedFile();
+        File sourceFile = Theme.chooseOpenFile(this, "Select Attendance CSV File to Import");
+        if (sourceFile != null) {
             try {
                 List<AttendanceRecord> importedRecords = FileExportUtil.importAttendanceFromCSV(sourceFile);
                 if (importedRecords.isEmpty()) {
